@@ -82,6 +82,9 @@ type Server struct {
 	// @feature:redis:start
 	Cache *cache.Cache
 	// @feature:redis:end
+	// @feature:redis && auth:start
+	access accessCache
+	// @feature:redis && auth:end
 	Limiter    *ratelimit.Limiter
 	Policies   map[EndpointID]Endpoint
 	Router     chi.Router
@@ -161,6 +164,9 @@ func NewServer(
 		registered: map[EndpointID]struct{}{},
 		Logger:     logger,
 	}
+	// @feature:redis && auth:start
+	s.access = s.newAccessCache()
+	// @feature:redis && auth:end
 	// @feature:notifications:start
 	s.Notifications = &notification.Service{
 		Pool: pool,
@@ -171,6 +177,16 @@ func NewServer(
 	}
 	// @feature:notifications:end
 	r.Use(s.middleware)
+	// Unmatched requests use the JSON envelope instead of chi's plain text and empty bodies.
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, notFound()) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete} {
+			if r.Match(chi.NewRouteContext(), method, req.URL.Path) {
+				w.Header().Add("Allow", method)
+			}
+		}
+		writeError(w, &APIError{Status: http.StatusMethodNotAllowed, Message: "Method not allowed", Errors: []string{}})
+	})
 	s.mount()
 	// The UI lives at /docs; a trailing slash would otherwise be a 404.
 	r.Get("/docs/", func(w http.ResponseWriter, req *http.Request) {
