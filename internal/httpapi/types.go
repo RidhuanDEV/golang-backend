@@ -31,6 +31,7 @@ type Pagination = model.Pagination
 // @feature:auth:start
 type User = model.User
 type AuthUser = AuthUserResponse
+type CurrentUser = CurrentUserResponse
 type Token = TokenResponse
 type Credentials = model.Credentials
 type CreateUserBody = model.CreateUserBody
